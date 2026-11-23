@@ -45,4 +45,6 @@ export const getUsageLogs = createServerFn({ method: "POST" })
   .inputValidator((input: { key: string }) => ({ key: String(input?.key ?? "") }))
   .handler(async (): Promise<{
     authorized: boolean; logs: UsageLogRow[]; voices: VoiceRow[]; stats: UsageStats | null;
-  }> => ({ authorized: false, logs: [], voices: [], stats: null }));
+  }> => {
+    throw new Error("관리자 조회 연결을 사용할 수 없습니다.");
+  });

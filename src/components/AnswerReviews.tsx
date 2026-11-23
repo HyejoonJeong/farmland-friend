@@ -25,12 +25,25 @@ export function AnswerReviews({ adminKey }: { adminKey: string }) {
   const [refresh, setRefresh] = useState(0);
   const [open, setOpen] = useState(false);
   async function call(body: object, signal?: AbortSignal) {
-    const response = await backendFetch('/api/admin-feedback', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, key: adminKey }), signal,
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || '만족도 평가를 불러오지 못했습니다.');
+    let response: Response;
+    try {
+      response = await backendFetch('/api/admin-feedback', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, key: adminKey }), ...(signal ? { signal } : {}),
+      });
+    } catch {
+      throw new Error('관리자 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    }
+    if (response.status === 401) throw new Error('관리자 인증이 확인되지 않았습니다. 관리자 페이지에서 다시 로그인해 주세요.');
+    if (!response.ok) {
+      throw new Error(response.status === 409
+        ? '답변 상태가 변경되었습니다. 목록을 새로고침해 주세요.'
+        : '만족도 평가 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    }
+    let data;
+    try { data = await response.json(); }
+    catch { throw new Error('만족도 평가 응답을 확인하지 못했습니다. 다시 시도해 주세요.'); }
+    if (!data || typeof data !== 'object') throw new Error('만족도 평가 응답을 확인하지 못했습니다.');
     return data;
   }
   useEffect(() => {
@@ -38,6 +51,9 @@ export function AnswerReviews({ adminKey }: { adminKey: string }) {
     const controller = new AbortController();
     setLoading(true); setError(''); setRows([]);
     call({ action: 'list', offset }, controller.signal).then(data => {
+      if (!Array.isArray(data.rows) || typeof data.hasMore !== 'boolean') {
+        throw new Error('평가 목록을 확인하지 못했습니다. 다시 시도해 주세요.');
+      }
       setRows(data.rows); setHasMore(data.hasMore);
     }).catch(e => { if (!controller.signal.aborted) setError(e.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -49,7 +65,8 @@ export function AnswerReviews({ adminKey }: { adminKey: string }) {
     if (busy) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      await call({ action: 'exclude', id: row.id, revision: row.revision });
+      const result = await call({ action: 'exclude', id: row.id, revision: row.revision });
+      if (result.ok !== true) throw new Error('사용 중지 결과를 확인하지 못했습니다. 목록을 새로고침해 주세요.');
       setNotice('이 답변을 이후 상담의 참고 대상에서 제외했습니다.');
       setRefresh(n => n + 1);
     } catch (e) { setError(e instanceof Error ? e.message : '사용 중지를 저장하지 못했습니다.'); }
@@ -75,7 +92,7 @@ export function AnswerReviews({ adminKey }: { adminKey: string }) {
     {error && <p role="alert" className="mt-3 text-destructive">{error}</p>}
     {notice && <p role="status" className="mt-3 font-semibold">{notice}</p>}
     {loading ? <p className="mt-4">불러오는 중…</p> : <>
-      {!rows.length && <p className="mt-4 text-muted-foreground">아직 제출된 평가가 없습니다. 새 상담을 마친 이용자의 평가부터 쌓입니다.</p>}
+      {!error && !rows.length && <p className="mt-4 text-muted-foreground">아직 제출된 평가가 없습니다. 새 상담을 마친 이용자의 평가부터 쌓입니다.</p>}
       <ul className="mt-4 space-y-3">{rows.map(row => <li key={row.id} className="rounded-xl border p-4">
         <p className="text-sm text-muted-foreground">{row.domain === 'survey' ? '전수조사' : '농지은행'} · {row.category} · {new Date(row.feedback_submitted_at ?? row.created_at).toLocaleString('ko-KR')}</p>
         <p className="mt-2 font-bold">만족도 {row.feedback_satisfaction ?? '미평가'}{row.feedback_satisfaction !== null ? '/5점' : ''} · {accuracyLabels[row.feedback_accuracy ?? ''] ?? '정확도 미평가'}</p>

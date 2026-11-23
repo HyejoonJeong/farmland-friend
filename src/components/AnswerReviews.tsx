@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { backendFetch } from '@/lib/backend-fetch';
 
 interface FeedbackRow {
@@ -22,6 +23,7 @@ export function AnswerReviews({ adminKey }: { adminKey: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [open, setOpen] = useState(false);
   async function call(body: object, signal?: AbortSignal) {
     const response = await backendFetch('/api/admin-feedback', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -32,6 +34,7 @@ export function AnswerReviews({ adminKey }: { adminKey: string }) {
     return data;
   }
   useEffect(() => {
+    if (!open) return;
     const controller = new AbortController();
     setLoading(true); setError(''); setRows([]);
     call({ action: 'list', offset }, controller.signal).then(data => {
@@ -39,7 +42,8 @@ export function AnswerReviews({ adminKey }: { adminKey: string }) {
     }).catch(e => { if (!controller.signal.aborted) setError(e.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [offset, refresh, adminKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, offset, refresh, adminKey]);
 
   async function exclude(row: FeedbackRow) {
     if (busy) return;
@@ -53,7 +57,18 @@ export function AnswerReviews({ adminKey }: { adminKey: string }) {
   }
 
   return <section className="mt-8 rounded-2xl border-2 border-border bg-card p-4" aria-labelledby="answer-feedback-admin-heading">
-    <h2 id="answer-feedback-admin-heading" className="text-xl font-bold">상담 만족도·답변 활용</h2>
+    <button
+      type="button"
+      onClick={() => setOpen(o => !o)}
+      aria-expanded={open}
+      aria-controls="answer-feedback-admin-body"
+      className="flex w-full items-center justify-between gap-2 text-left"
+    >
+      <h2 id="answer-feedback-admin-heading" className="text-xl font-bold">상담 만족도·답변 활용</h2>
+      <ChevronDown className={`h-6 w-6 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+    </button>
+    {!open && <p className="mt-2 text-sm text-muted-foreground">눌러서 평가 목록을 펼쳐 보세요.</p>}
+    {open && <div id="answer-feedback-admin-body">
     <p className="mt-2 text-base">관리자의 개별 승인 없이 이용자 평가를 반영합니다. 담당자 상담 완료, 만족도 4~5점, ‘담당자 안내와 맞음’, 활용 동의 조건을 모두 만족한 답변 중 개인정보가 없는 업무자료 기반 안내만 참고합니다.</p>
     <p className="mt-2 text-sm text-muted-foreground">정확도와 상담 완료는 이용자의 자기 평가입니다. 통화 성공이나 사실 검증을 보장하지 않습니다. 최신 업무자료를 우선하며, 유효기한이 지나거나 업무자료 버전이 달라지면 활용하지 않습니다. 필요하면 관리자가 개별 답변을 사용 중지할 수 있습니다.</p>
     <button type="button" className="mt-4 min-h-11 rounded-lg border px-3 py-2 font-semibold" disabled={busy || loading} onClick={() => setRefresh(n => n + 1)}>평가 목록 새로고침</button>
@@ -75,5 +90,6 @@ export function AnswerReviews({ adminKey }: { adminKey: string }) {
       </li>)}</ul>
       <div className="mt-4 flex items-center gap-3"><button type="button" className="min-h-11 rounded border px-3" disabled={offset === 0 || busy} onClick={() => setOffset(n => Math.max(0, n - 20))}>이전 목록</button><span>{offset / 20 + 1}페이지</span><button type="button" className="min-h-11 rounded border px-3" disabled={!hasMore || busy} onClick={() => setOffset(n => n + 20)}>다음 목록</button></div>
     </>}
+    </div>}
   </section>;
 }

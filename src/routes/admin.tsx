@@ -8,6 +8,7 @@ import { useState } from "react";
 import { getUsageLogs, type UsageLogRow, type VoiceRow } from "@/lib/logs.functions";
 import { BarChart3, Download, Loader2, Lock, RefreshCw } from "lucide-react";
 import { BackButton } from "@/components/BackButton";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -18,6 +19,10 @@ export const Route = createFileRoute("/admin")({
         content: "말해농 이용 기록과 AI 분류 정확도를 확인하는 관리자 화면입니다.",
       },
       { name: "robots", content: "noindex, nofollow" },
+      { property: "og:title", content: "운영 데이터 · 말해농 관리자" },
+      { property: "og:description", content: "말해농 이용 기록과 AI 분류 정확도를 확인하는 관리자 화면입니다." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: AdminPage,
@@ -107,7 +112,11 @@ function AdminPage() {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }),
       });
       if (!response.ok) throw new Error('운영 데이터를 불러오지 못했습니다.');
-      return response.json();
+      const result: Awaited<ReturnType<typeof getUsageLogs>> = await response.json();
+      if (typeof result.authorized !== 'boolean' || (result.authorized && !result.stats)) {
+        throw new Error('운영 데이터를 불러오지 못했습니다.');
+      }
+      return result;
     },
     onSuccess: (res) => setDenied(!res.authorized),
   });
@@ -134,24 +143,36 @@ function AdminPage() {
           <input
             type="password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setDenied(false);
+              login.reset();
+            }}
             autoComplete="current-password"
             className="mt-5 w-full rounded-2xl border-2 border-border bg-card px-4 py-4 text-center text-[20px] font-bold outline-none focus:border-primary"
             placeholder="비밀번호"
           />
-          {(denied || login.isError) && (
-            <p className="mt-3 text-[16px] font-semibold text-destructive">
+          {denied && (
+            <p role="alert" className="mt-3 text-[16px] font-semibold text-destructive">
               비밀번호가 올바르지 않습니다.
             </p>
           )}
-          <button
+          {login.isError && (
+            <div role="alert" className="mt-3 text-[16px] font-semibold text-destructive">
+              <p>관리자 서버에 연결하지 못했습니다. 비밀번호 확인은 완료되지 않았습니다.</p>
+              <Button asChild variant="link" className="mt-2 h-auto whitespace-normal text-[16px]">
+                <a href="https://farmland-friend.lovable.app/admin">게시된 앱에서 다시 시도하기</a>
+              </Button>
+            </div>
+          )}
+          <Button
             type="submit"
             disabled={login.isPending || password.length === 0}
-            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-4 text-[20px] font-bold text-primary-foreground disabled:opacity-50"
+            className="mt-4 inline-flex h-auto w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-4 text-[20px] font-bold text-primary-foreground disabled:opacity-50"
           >
             {login.isPending && <Loader2 className="h-5 w-5 animate-spin" />}
             들어가기
-          </button>
+          </Button>
           <Link
             to="/"
             className="mt-5 inline-block text-[16px] font-semibold text-muted-foreground underline"
